@@ -1,0 +1,63 @@
+
+name: Build DANEIL AI APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'DaneilAI_Android_Starter.zip'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source
+        run: |
+          unzip -q DaneilAI_Android_Starter.zip -d source
+          echo "Checking Android project..."
+          find source -name settings.gradle -o -name settings.gradle.kts
+
+          SOURCE_DIR=$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)
+
+          if [ -z "$SOURCE_DIR" ]; then
+            echo "ERROR: Android Gradle project not found."
+            exit 1
+          fi
+
+          echo "SOURCE_DIR=$GITHUB_WORKSPACE/$SOURCE_DIR" >> $GITHUB_ENV
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          cd "$SOURCE_DIR"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
+
+      - name: Find APK
+        run: |
+          find "$SOURCE_DIR" -type f -name "*.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DANEIL-AI-APK
+          path: ${{ env.SOURCE_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
